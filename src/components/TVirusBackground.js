@@ -4,6 +4,10 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { navSectionsWithAngles, navSections } from './navSections'; // Import shared nav sections
 import styled, { keyframes, css } from 'styled-components';
 import { Mail, Github, Twitter, Linkedin, Globe, Dribbble, Sun, Moon, Cloud } from 'lucide-react';
+
+// p5 2.x's npm build wraps every API call in a Zod parameter check and parses the
+// page's scripts at startup unless this is set. Dev-only diagnostics; no visual effect.
+p5.disableFriendlyErrors = true;
 import { SiVimeo, SiMastodon, SiBluesky, SiX } from '@icons-pack/react-simple-icons';
 import ArenaLogoIcon from '@aredotna/icons/ArenaLogoIcon';
 import { useDarkMode } from '../context/DarkModeContext'; // Add this import
@@ -1204,6 +1208,14 @@ const TVirusBackground = forwardRef((props, ref) => {
     let rootBranches = [];
     let navPoints = [];
     let navBranches = []; // Special branches for navigation
+
+    // Regular branches are collected per (level, debug style) and stroked as one path
+    // each, instead of one push/stroke/line/pop per branch. Index = level * 3 + style.
+    const segmentBuckets = Array.from({ length: (maxRecursionLevel + 1) * 3 }, () => []);
+    const debugStrokes = [null, '#ff0000', '#00ff00']; // style 1 = mouse, 2 = nav influence
+    let debugPoints = [];
+    let levelStrokes = [];
+    let levelWeights = [];
     
     // Safe cursor function to avoid "elt" errors
     function setCursorSafely(p, cursorType) {
@@ -1361,16 +1373,19 @@ const TVirusBackground = forwardRef((props, ref) => {
       }
     }
 
-    function treeIterator(branch, worldX, worldY, worldA, p) {
+    // world* = pre-move coords used for interaction (as before); draw* = where the
+    // branch is actually drawn (after move), replacing p5's push/rotate/translate stack.
+    function treeIterator(branch, worldX, worldY, worldA, drawX, drawY, drawA, p) {
       worldA += branch.angle;
       const worldRadians = p.radians(worldA);
       worldX += branch.length * Math.cos(worldRadians);
       worldY += branch.length * Math.sin(worldRadians);
 
-      p.push();
-      
+      let debugStyle = 0;
+
       // Special styling for navigation branches
       if (branch.isNavBranch) {
+        p.push();
         // Store the end position of this nav branch for later use
         if (branch.navId !== null) {
           // Use activeSectionRef.current for real-time active state
@@ -1417,14 +1432,6 @@ const TVirusBackground = forwardRef((props, ref) => {
             p.drawingContext.shadowBlur = 0; // No shadow for inactive
           }
         }
-      } else {
-        // Regular branch coloring
-        const lerpAmount = p.map(branch.level, 0, maxRecursionLevel, 0, 1);
-        const currentR = p.lerp(R_start, R_end, lerpAmount);
-        const currentG = p.lerp(G_start, G_end, lerpAmount);
-        const currentB = p.lerp(B_start, B_end, lerpAmount);
-        p.stroke(currentR, currentG, currentB);
-        p.strokeWeight(p.map(branch.level, 0, maxRecursionLevel, 5, 1));
       }
       
       let interactionPointX = worldX + p.width / 2;
@@ -1446,7 +1453,8 @@ const TVirusBackground = forwardRef((props, ref) => {
           branch.applyForce(forceVal);
 
           if (debugRef.current) {
-              p.stroke(255, 0, 0); // Highlight color for debug
+              debugStyle = 1; // Highlight color for debug
+              if (branch.isNavBranch) p.stroke(255, 0, 0);
           }
       }
       
@@ -1474,31 +1482,47 @@ const TVirusBackground = forwardRef((props, ref) => {
             branch.applyForce(mappedForce);
             
             if (debugRef.current) {
-              p.stroke(0, 255, 0); // Green for nav influence in debug mode
+              debugStyle = 2; // Green for nav influence in debug mode
+              if (branch.isNavBranch) p.stroke(0, 255, 0);
             }
           }
         }
       }
 
       branch.move();
-      p.rotate(p.radians(branch.angle));
+      drawA += branch.angle;
+      const drawRadians = p.radians(drawA);
+      const endX = drawX + branch.length * Math.cos(drawRadians);
+      const endY = drawY + branch.length * Math.sin(drawRadians);
+      const showDebugPoint = debugRef.current && d < mouseInfluenceRadius;
+
+      if (!branch.isNavBranch) {
+        segmentBuckets[branch.level * 3 + debugStyle].push(drawX, drawY, endX, endY);
+        if (showDebugPoint) debugPoints.push(drawX, drawY);
+        for (let i = 0; i < branch.children.length; i++) {
+          treeIterator(branch.children[i], worldX, worldY, worldA, endX, endY, drawA, p);
+        }
+        return;
+      }
+
+      // Nav branches (one per section) keep p5's per-line styled drawing.
+      p.translate(drawX, drawY);
+      p.rotate(drawRadians);
       p.line(0, 0, branch.length, 0);
       
       // Reset shadow effect after drawing the line
       p.drawingContext.shadowBlur = 0;
 
-      if (debugRef.current) {
-        if (d < mouseInfluenceRadius) { 
-             p.stroke(0, 255, 0);
-             p.strokeWeight(5);
-             p.point(0, 0);
-        }
+      if (showDebugPoint) {
+        p.stroke(0, 255, 0);
+        p.strokeWeight(5);
+        p.point(0, 0);
       }
 
       p.translate(branch.length, 0);
       
       // Draw navigation label at the end of nav branches
-      if (branch.isNavBranch && branch.navLabel) {
+      if (branch.navLabel) {
         p.push();
         p.noStroke();
         // Draw background circle for nav point
@@ -1552,9 +1576,40 @@ const TVirusBackground = forwardRef((props, ref) => {
       }
       
       for (let i = 0; i < branch.children.length; i++) {
-        treeIterator(branch.children[i], worldX, worldY, worldA, p); 
+        treeIterator(branch.children[i], worldX, worldY, worldA, endX, endY, drawA, p);
       }
       p.pop();
+    }
+
+    // Stroke each bucket of regular branches as a single path.
+    function flushBranchSegments(p) {
+      const ctx = p.drawingContext;
+      ctx.save(); // keep p5's cached stroke/fill state in sync with the context
+      for (let i = 0; i < segmentBuckets.length; i++) {
+        const pts = segmentBuckets[i];
+        if (pts.length === 0) continue;
+        const level = Math.floor(i / 3);
+        ctx.strokeStyle = i % 3 === 0 ? levelStrokes[level] : debugStrokes[i % 3];
+        ctx.lineWidth = levelWeights[level];
+        ctx.beginPath();
+        for (let j = 0; j < pts.length; j += 4) {
+          ctx.moveTo(pts[j], pts[j + 1]);
+          ctx.lineTo(pts[j + 2], pts[j + 3]);
+        }
+        ctx.stroke();
+        pts.length = 0;
+      }
+      if (debugPoints.length > 0) {
+        ctx.fillStyle = debugStrokes[2];
+        ctx.beginPath();
+        for (let j = 0; j < debugPoints.length; j += 2) {
+          ctx.moveTo(debugPoints[j] + 2.5, debugPoints[j + 1]);
+          ctx.arc(debugPoints[j], debugPoints[j + 1], 2.5, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        debugPoints.length = 0;
+      }
+      ctx.restore();
     }
 
     // Make checkNavHover more defensive
@@ -1754,6 +1809,13 @@ const TVirusBackground = forwardRef((props, ref) => {
         G_end = p.green(endP5Color);
         B_end = p.blue(endP5Color);
 
+        // Same per-level colour/weight the old per-branch stroke() calls produced.
+        for (let level = 0; level <= maxRecursionLevel; level++) {
+          const t = p.map(level, 0, maxRecursionLevel, 0, 1);
+          levelStrokes[level] = p.color(p.lerp(R_start, R_end, t), p.lerp(G_start, G_end, t), p.lerp(B_start, B_end, t)).toString();
+          levelWeights[level] = p.map(level, 0, maxRecursionLevel, 5, 1);
+        }
+
         const centralP5Color = p.color(currentTheme.centralPointColor);
         R_central = p.red(centralP5Color);
         G_central = p.green(centralP5Color);
@@ -1850,8 +1912,9 @@ const TVirusBackground = forwardRef((props, ref) => {
         p.translate(p.width / 2, p.height / 2);
         
         for (let i = 0; i < rootBranches.length; i++) {
-          treeIterator(rootBranches[i], 0, 0, 0, p); 
+          treeIterator(rootBranches[i], 0, 0, 0, 0, 0, 0, p);
         }
+        flushBranchSegments(p);
         
         if (showCentralPoint) {
             p.stroke(R_central, G_central, B_central);
