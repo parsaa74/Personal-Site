@@ -94,7 +94,6 @@ const AppContent = () => {
   const showContent = isWorkSubpage || isExperimentSubpage || isBlogPage;
 
   const handleNavigation = (sectionId) => {
-    console.log("App: handleNavigation called for", sectionId);
     setActiveSection(sectionId);
     
     // Navigate to the appropriate route

@@ -1,6 +1,5 @@
-import React, { useEffect, useContext, useCallback, useState } from 'react';
-import { AppContext } from '../App';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useEffect, useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PortableText } from '@portabletext/react';
@@ -372,8 +371,6 @@ const CloseIcon = () => (
 );
 
 const Blog = () => {
-  const { tvirusRef } = useContext(AppContext);
-  const location = useLocation();
   const navigate = useNavigate();
   const [selectedPost, setSelectedPost] = useState(null);
 
@@ -394,22 +391,6 @@ const Blog = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleBack]);
-
-  useEffect(() => {
-    const isBlogPage = location.pathname === '/blog';
-    if (isBlogPage && tvirusRef?.current) {
-      const zoomTimer = setTimeout(() => {
-        if (tvirusRef.current) {
-          try {
-            tvirusRef.current.zoomToSection('blog');
-          } catch (e) {
-            console.error('Blog.js: Error zooming to section:', e);
-          }
-        }
-      }, 100);
-      return () => clearTimeout(zoomTimer);
-    }
-  }, [location.pathname, tvirusRef]);
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', {

@@ -992,7 +992,6 @@ const TVirusBackground = forwardRef((props, ref) => {
   // Custom click handler for the wrapper div
   const handleClick = (e) => {
     if (!isInitializedRef.current || !navStateRef.current.navPoints) {
-      console.warn("Click handler: component not fully initialized yet");
       return;
     }
     // Get the relative position within the component
@@ -1013,7 +1012,6 @@ const TVirusBackground = forwardRef((props, ref) => {
         Math.pow(relY - point.y, 2)
       );
       if (distance < 60 * 1.5) { // navItemSize * 1.5
-        console.log("Clicked on nav point:", point.id);
         handleSectionClick(point.id);
         clickedNav = true;
         return;
@@ -1029,11 +1027,6 @@ const TVirusBackground = forwardRef((props, ref) => {
   useEffect(() => {
     const isAboutPage = location.pathname === '/about';
     setShowAboutContent(isAboutPage);
-    
-    // Remove zoom logic - just show content based on page
-    if (isAboutPage && isInitialized) {
-      console.log("TVirusBackground: Showing 'about' section");
-    }
   }, [location.pathname, isInitialized]);
 
   // ADDED: Effect to keep isInitializedRef in sync
@@ -1048,8 +1041,6 @@ const TVirusBackground = forwardRef((props, ref) => {
 
   // Function to directly handle section clicks from inside or outside the component
   const handleSectionClick = (sectionId) => {
-    console.log("TVirusBackground: handleSectionClick", sectionId);
-    
     // Set debug mode
     setDebug(true);
     
@@ -1106,7 +1097,6 @@ const TVirusBackground = forwardRef((props, ref) => {
     
     // Call the onSectionClick prop if provided
     if (onSectionClick && typeof onSectionClick === 'function') {
-      console.log("Calling onSectionClick with:", sectionId);
       onSectionClick(sectionId);
     }
   };
@@ -1115,7 +1105,6 @@ const TVirusBackground = forwardRef((props, ref) => {
   useImperativeHandle(ref, () => ({
     // Method to programmatically handle section clicks
     goToSection: (sectionId) => {
-      console.log("Ref.goToSection called for", sectionId);
       handleSectionClick(sectionId);
     },
     // Get all the current navigation points
@@ -1664,14 +1653,6 @@ const TVirusBackground = forwardRef((props, ref) => {
     }
 
     const sketch = (p) => {
-      // Add zoom state variables
-      let zoomTarget = null;
-      let zoomLevel = 1;
-      let zoomCenterX = 0;
-      let zoomCenterY = 0;
-      let targetZoomLevel = 1;
-      let isZooming = false;
-      
       // Add a variable to track last theme state
       let lastThemeState = isLightThemeRef.current;
 
@@ -1755,43 +1736,8 @@ const TVirusBackground = forwardRef((props, ref) => {
         }
       }
       
-      // Define zoom methods explicitly before setup
-      // This ensures they're available on the p5 instance
-      p.zoomToPoint = (x, y) => {
-        console.log("zoomToPoint called", { x, y });
-        zoomTarget = { x, y };
-        targetZoomLevel = 1.4; // Reduced from 3.5 to 1.4 for subtle zoom
-        isZooming = true;
-        
-        // The existing canvas will render the zoom state on the next frame.
-      };
-      
-      p.resetZoom = () => {
-        console.log("resetZoom called");
-        zoomTarget = null;
-        targetZoomLevel = 1;
-        isZooming = true;
-        
-        // The existing canvas will render the reset state on the next frame.
-      };
-
-      // Wrapper for zoomToSection
-      p.zoomToSection = (sectionId) => {
-        console.log("zoomToSection called for", sectionId);
-        const navPoint = navPoints.find(point => point.id === sectionId);
-        if (navPoint) {
-          console.log("Found navPoint:", navPoint);
-          p.zoomToPoint(navPoint.x, navPoint.y);
-        } else {
-          console.error("No navPoint found for section ID:", sectionId);
-          console.log("Available navPoints:", navPoints);
-        }
-      };
-
       // Add method to update theme colors
       p.updateThemeColors = () => {
-        console.log("Updating theme colors to:", isLightThemeRef.current ? "light" : "dark");
-        
         // Get current theme based on isLightThemeRef
         const currentTheme = isLightThemeRef.current ? lightTheme : darkTheme;
         
@@ -1862,8 +1808,6 @@ const TVirusBackground = forwardRef((props, ref) => {
         // Ensure we have a valid reference to the container before setting parent
         if (canvasRef.current) {
           canvas.parent(canvasRef.current);
-        } else {
-          console.warn("Canvas container ref is not available");
         }
         
         // Load Moderat font for consistent text rendering
@@ -1882,7 +1826,6 @@ const TVirusBackground = forwardRef((props, ref) => {
         initializationTimer = setTimeout(() => {
           if (!disposed) {
             setIsInitialized(true);
-            console.log("TVirusBackground is fully initialized");
           }
         }, 500);
       };
@@ -1949,7 +1892,6 @@ const TVirusBackground = forwardRef((props, ref) => {
           return;
         }
         if (!p.canvas || !p.canvas.elt) {
-          console.warn("mousePressed: Canvas not available");
           return;
         }
         
@@ -2142,21 +2084,6 @@ const TVirusBackground = forwardRef((props, ref) => {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     handleVisibilityChange();
 
-    // Expose methods from p5Instance to the ref for external access
-    if (p5Instance.current) {
-      setTimeout(() => {
-        if (p5Instance.current) {
-          const p = p5Instance.current;
-          console.log("p5Instance methods:", {
-            hasZoomToPoint: typeof p.zoomToPoint === 'function',
-            hasResetZoom: typeof p.resetZoom === 'function',
-            hasZoomToSection: typeof p.zoomToSection === 'function',
-            hasUpdateThemeColors: typeof p.updateThemeColors === 'function'
-          });
-        }
-      }, 100);
-    }
-
     return () => {
       disposed = true;
       isSketchInstanceAliveRef.current = false;
@@ -2250,11 +2177,10 @@ const TVirusBackground = forwardRef((props, ref) => {
     }
   }, [location.pathname]);
 
-  // Add Escape key handler to reset zoom
+  // Add Escape key handler to hide floating boxes
   useEffect(() => {
     const handleEsc = (e) => {
-      if (e.key === 'Escape' && isInitializedRef.current && p5Instance.current && typeof p5Instance.current.resetZoom === 'function') {
-        p5Instance.current.resetZoom();
+      if (e.key === 'Escape' && isInitializedRef.current) {
         hideAllFloatingBoxes();
       }
     };
