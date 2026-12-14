@@ -1,6 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useSanityQuery, queries } from '../hooks/useSanity';
 
 const HomeContainer = styled.div`
@@ -111,88 +111,6 @@ const SectionIndicator = styled.div`
   pointer-events: auto;
 `;
 
-const TestNavigationSection = styled.div`
-  position: fixed;
-  top: 2rem;
-  right: 2rem;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 1rem;
-  border-radius: 8px;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  z-index: 100;
-  
-  @media (max-width: 768px) {
-    top: 1rem;
-    right: 1rem;
-    padding: 0.8rem;
-    border-radius: 6px;
-    max-width: 200px;
-  }
-  
-  @media (max-width: 480px) {
-    top: 0.5rem;
-    right: 0.5rem;
-    padding: 0.6rem;
-    max-width: 180px;
-  }
-  
-  h4 {
-    margin: 0 0 0.5rem 0;
-    font-size: 0.9rem;
-    color: white;
-    opacity: 0.8;
-    
-    @media (max-width: 768px) {
-      font-size: 0.8rem;
-    }
-    
-    @media (max-width: 480px) {
-      font-size: 0.7rem;
-    }
-  }
-  
-  button {
-    display: block;
-    width: 100%;
-    margin: 0.25rem 0;
-    padding: 0.5rem;
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    transition: all 0.3s ease;
-    -webkit-tap-highlight-color: transparent;
-    
-    @media (max-width: 768px) {
-      padding: 0.4rem;
-      font-size: 0.7rem;
-      margin: 0.2rem 0;
-    }
-    
-    @media (max-width: 480px) {
-      padding: 0.3rem;
-      font-size: 0.6rem;
-    }
-    
-    &:hover, &:active {
-      background: rgba(255, 255, 255, 0.2);
-    }
-    
-    @media (hover: none) and (pointer: coarse) {
-      &:hover {
-        background: rgba(255, 255, 255, 0.1);
-      }
-      &:active {
-        background: rgba(255, 255, 255, 0.3);
-        transform: scale(0.98);
-      }
-    }
-  }
-`;
-
 // Static fallbacks used when Sanity has no data yet
 const FALLBACKS = {
   '/about': {
@@ -226,7 +144,6 @@ const SLUG_MAP = {
 
 const Home = () => {
   const location = useLocation();
-  const navigate = useNavigate();
 
   const slug = SLUG_MAP[location.pathname] || null;
   const { data: pageData } = useSanityQuery(
@@ -251,26 +168,6 @@ const Home = () => {
 
   return (
     <HomeContainer>
-      {/* Test Navigation - Remove in production */}
-      <TestNavigationSection>
-        <h4>Navigation</h4>
-        <button onClick={() => navigate('/work/solo-performances')}>
-          Solo Performances
-        </button>
-        <button onClick={() => navigate('/work/group-performances')}>
-          Group Performances
-        </button>
-        <button onClick={() => navigate('/work/film-practices')}>
-          Film Practices
-        </button>
-        <button onClick={() => navigate('/work')}>
-          Back to Work
-        </button>
-        <button onClick={() => navigate('/')}>
-          Home
-        </button>
-      </TestNavigationSection>
-      
       {isSubpage && (
         <SectionIndicator>
           {location.pathname.substring(1).toUpperCase()}
